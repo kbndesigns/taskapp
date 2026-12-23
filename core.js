@@ -4550,8 +4550,24 @@ if (_U && _U.need_location === false) {
         '</div>' +
         '<div style="font-size:10px;color:var(--tx3);margin:-6px 2px 10px;display:flex;align-items:center;gap:4px">' +
         '<i class="fas fa-circle-info" style="color:var(--P)"></i>' +
-        '<span>Date filter by <strong>Due Date</strong> (Final Date) — not delegation date</span></div>' +
+        '<span>Incomplete tasks show for all months. Due Date filter applies only to Completed / Cancelled.</span></div>' +
         '<div id="' + paneId + 'List"></div>';
+    }
+
+    // Incomplete tasks show for every month; the date range applies only to Completed / Cancelled
+    function _dShowByDate(d, from, to) {
+      var status = String(d.status || '').trim().toLowerCase();
+      if (status !== 'completed' && status !== 'cancelled') return true;
+      if (!from && !to) return true;
+      var dueRaw = d.final_date || d.first_date || '';
+      if (!dueRaw) return false;
+      var pd = (typeof _parseAnyDate === 'function') ? _parseAnyDate(dueRaw) : null;
+      var due = (pd && !isNaN(pd.getTime()))
+        ? pd.getFullYear() + '-' + String(pd.getMonth() + 1).padStart(2, '0') + '-' + String(pd.getDate()).padStart(2, '0')
+        : String(dueRaw).slice(0, 10);
+      if (from && due < from) return false;
+      if (to && due > to) return false;
+      return true;
     }
 
     // Apply filter on Mine / Out panes (client-side on cached data)
@@ -4571,23 +4587,7 @@ if (_U && _U.need_location === false) {
           var effStatus = d.is_overdue && d.status !== 'Completed' ? 'Overdue' : d.status;
           if (effStatus !== st) return false;
         }
-        // Due date filter (Final Date) — normalize any date format to YYYY-MM-DD
-        if (from || to) {
-          var dueRaw = d.final_date || d.first_date || '';
-          var due = '';
-          if (dueRaw) {
-            var pd = (typeof _parseAnyDate === 'function') ? _parseAnyDate(dueRaw) : null;
-            if (pd && !isNaN(pd.getTime())) {
-              due = pd.getFullYear() + '-' + String(pd.getMonth() + 1).padStart(2, '0') + '-' + String(pd.getDate()).padStart(2, '0');
-            } else {
-              due = String(dueRaw).slice(0, 10);
-            }
-          }
-          if (from && due && due < from) return false;
-          if (to && due && due > to) return false;
-          if ((from || to) && !due) return false;
-        }
-        return true;
+        return _dShowByDate(d, from, to);
       });
 
       _renderDelegCardsEl(filtered, list, isOut);
@@ -4745,7 +4745,7 @@ if (_U && _U.need_location === false) {
         '</div>' +
         '<div style="font-size:10px;color:var(--tx3);margin:-6px 2px 10px;display:flex;align-items:center;gap:4px">' +
         '<i class="fas fa-circle-info" style="color:var(--P)"></i>' +
-        '<span>Date filter by <strong>Due Date</strong> (Final Date) — not delegation date</span></div>' +
+        '<span>Incomplete tasks show for all months. Due Date filter applies only to Completed / Cancelled.</span></div>' +
         '<div id="dallList">' + _skel(3) + '</div>';
 
       _loadDAllFilter();
@@ -4782,12 +4782,11 @@ if (_U && _U.need_location === false) {
       if (!list) return;
       list.innerHTML = _skel(3);
       var filters = {status: st};
-      if (from) filters.from_date = from;
-      if (to) filters.to_date = to;
       if (emp && emp !== 'all') filters.delegated_to = emp;
       _gas('getAllDelegations', [filters], function (dels) {
-        _D.allDels = dels;
-        _renderDelegCardsEl(dels, list, true);
+        var shown = (dels || []).filter(function (d) {return _dShowByDate(d, from, to);});
+        _D.allDels = shown;
+        _renderDelegCardsEl(shown, list, true);
       }, function (e) {
         list.innerHTML = e && e.message && e.message.indexOf('Network') > -1
           ? '<div style="text-align:center;padding:32px 16px"><div style="font-size:32px;margin-bottom:10px">📡</div>' +
